@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Trishita's Birthday Sky</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS & RESET
+       ============================================================ */
+    :root {
+      --bg-top: #0d0a24;
+      --bg-mid: #171238;
+      --bg-bot: #231747;
+      --gold: #f0c975;
+      --gold-soft: #f8e2a6;
+      --gold-dim: rgba(240, 201, 117, 0.45);
+      --ivory: #faf6ee;
+      --muted: rgba(250, 246, 238, 0.78);
+      --card-bg: rgba(16, 12, 42, 0.92);
+      --font-serif: Georgia, 'Times New Roman', serif;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bot) 100%);
+      color: var(--ivory);
+      font-family: var(--font-serif);
+      user-select: none;
+    }
+
+    /* Strict hidden utility so invisible overlays NEVER block clicks */
+    .hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    /* ============================================================
+       Z-INDEX HIERARCHY
+       1:  Background Canvas (pointer-events: none; unless playing)
+       2:  Glowing Moon
+       20: Top HUD Bar
+       30: Start Screen / Full Card Screen
+       40: Milestone Modal
+       50: Guide Tour Overlay
+       ============================================================ */
+    #skyCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      pointer-events: none;
+      touch-action: none;
+    }
+    #skyCanvas.active-play {
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+
+    .moon-glow {
+      position: fixed;
+      top: clamp(18px, 4vh, 42px);
+      right: clamp(18px, 5vw, 54px);
+      width: clamp(54px, 8.5vw, 90px);
+      height: clamp(54px, 8.5vw, 90px);
+      border-radius: 50%;
+      background: radial-gradient(circle at 36% 34%, #fffef4 0%, #faf3d4 58%, #e6d49b 100%);
+      box-shadow:
+        0 0 32px rgba(250, 243, 212, 0.5),
+        0 0 76px rgba(240, 201, 117, 0.26);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* ============================================================
+       TOP HUD BAR (z-index: 20)
+       ============================================================ */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 16px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(13, 10, 36, 0.84);
+      border: 1px solid var(--gold-dim);
+      color: var(--gold-soft);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+    }
+
+    button.hud-pill {
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+    button.hud-pill:hover {
+      background: rgba(240, 201, 117, 0.18);
+      border-color: var(--gold);
+    }
+    button.hud-pill:active {
+      transform: scale(0.97);
+    }
+
+    .vol-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #volumeSlider {
+      width: 68px;
+      height: 4px;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    /* Controls hint at bottom */
+    #controlsHint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      text-align: center;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(13, 10, 36, 0.78);
+      border: 1px solid rgba(240, 201, 117, 0.38);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--gold-soft);
+      white-space: nowrap;
+      max-width: 94vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ============================================================
+       OVERLAYS & CARDS
+       ============================================================ */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 6, 24, 0.56);
+    }
+
+    #startScreen { z-index: 30; }
+    #endingScreen { z-index: 30; }
+    #milestoneScreen { z-index: 40; background: rgba(8, 6, 24, 0.68); }
+    #guideScreen { z-index: 50; background: rgba(8, 6, 24, 0.74); }
+
+    .gold-card {
+      position: relative;
+      width: 100%;
+      max-width: 540px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 32px 28px;
+      border-radius: 26px;
+      background: linear-gradient(160deg, rgba(18, 13, 46, 0.96) 0%, rgba(35, 23, 71, 0.96) 100%);
+      border: 1.5px solid var(--gold);
+      box-shadow:
+        0 0 0 1px rgba(240, 201, 117, 0.16) inset,
+        0 0 42px rgba(240, 201, 117, 0.18),
+        0 24px 60px rgba(0, 0, 0, 0.62);
+      text-align: center;
+      animation: cardPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gold-card::-webkit-scrollbar { width: 6px; }
+    .gold-card::-webkit-scrollbar-thumb {
+      background: rgba(240, 201, 117, 0.45);
+      border-radius: 999px;
+    }
+
+    @keyframes cardPop {
+      from { opacity: 0; transform: translateY(12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ============================================================
+       BUTTONS
+       ============================================================ */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .btn-gold {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 28px;
+      border-radius: 999px;
+      border: 1px solid #fae3a8;
+      background: linear-gradient(135deg, #f4d487 0%, #d9aa4b 100%);
+      color: #141130;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 18px rgba(240, 201, 117, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+    .btn-gold:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(240, 201, 117, 0.52);
+      filter: brightness(1.06);
+    }
+    .btn-gold:active { transform: translateY(0); }
+
+    .btn-outline {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(240, 201, 117, 0.65);
+      background: rgba(13, 10, 36, 0.55);
+      color: var(--gold-soft);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+    .btn-outline:hover {
+      background: rgba(240, 201, 117, 0.16);
+      border-color: var(--gold);
+    }
+    .btn-outline:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    /* ============================================================
+       TYPOGRAPHY & ORNAMENTS
+       ============================================================ */
+    .diamond {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--gold);
+      transform: rotate(45deg);
+      box-shadow: 0 0 10px rgba(240, 201, 117, 0.65);
+      flex-shrink: 0;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin: 18px 0;
+    }
+    .divider-line {
+      height: 1px;
+      width: 44px;
+      background: rgba(240, 201, 117, 0.42);
+    }
+
+    .title-italic {
+      font-style: italic;
+      font-size: clamp(24px, 4.5vw, 32px);
+      color: var(--gold);
+      margin: 0 0 4px;
+    }
+    .title-main {
+      font-size: clamp(42px, 9vw, 62px);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--ivory);
+      margin: 0 0 14px;
+      letter-spacing: -0.01em;
+    }
+    .subtitle-date {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin: 0 0 12px;
+    }
+    .lead-text {
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--muted);
+      margin: 0 auto 8px;
+      max-width: 430px;
+    }
+
+    /* Emoji bounce for guide tour */
+    .emoji-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      font-size: 46px;
+      margin-bottom: 12px;
+    }
+    @keyframes bounceSoft {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-7px) scale(1.08); }
+    }
+    .emoji-bounce-1 { display: inline-block; animation: bounceSoft 2.2s ease-in-out infinite; }
+    .emoji-bounce-2 { display: inline-block; animation: bounceSoft 2.2s ease-in-out 0.35s infinite; }
+
+    /* Guide dots */
+    .dots-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 20px 0 4px;
+    }
+    .guide-dot {
+      width: 10px;
+      height: 10px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid var(--gold);
+      background: rgba(240, 201, 117, 0.25);
+      cursor: pointer;
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .guide-dot.active {
+      width: 26px;
+      background: var(--gold);
+    }
+
+    /* Milestone Mini-Canvas */
+    .mini-canvas-wrap {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(240, 201, 117, 0.45);
+      background: #100c26;
+      margin: 12px 0 18px;
+    }
+    #miniCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .milestone-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .milestone-quote {
+      font-style: italic;
+      font-size: clamp(17px, 3vw, 20px);
+      line-height: 1.6;
+      color: var(--ivory);
+      margin: 0 0 6px;
+    }
+
+    /* Keepsake card text */
+    .keepsake-para {
+      font-size: clamp(16px, 2.8vw, 18px);
+      line-height: 1.65;
+      color: var(--ivory);
+      margin: 12px 0;
+    }
+    .keepsake-gold {
+      font-style: italic;
+      color: var(--gold);
+    }
+    .keepsake-sign {
+      font-size: clamp(20px, 3.6vw, 24px);
+      font-weight: 700;
+      color: var(--gold);
+      margin: 22px 0 6px;
+    }
+
+    @media (max-width: 520px) {
+      .gold-card { padding: 24px 18px; }
+      #hud { padding: 8px 10px; }
+      .hud-pill { padding: 6px 10px; font-size: 12px; }
+      #volumeSlider { width: 52px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Starry Night Canvas (z-index: 1) -->
+  <canvas id="skyCanvas"></canvas>
+
+  <!-- Glowing Pale Yellow Moon (z-index: 2) -->
+  <div class="moon-glow" aria-hidden="true"></div>
+
+  <!-- Top HUD Bar (z-index: 20) -->
+  <header id="hud" class="hidden">
+    <div class="hud-group">
+      <div class="hud-pill">
+        <span class="diamond" style="width:7px;height:7px;"></span>
+        <span id="progressText">Stars: 0 / 7</span>
+      </div>
+      <button id="hudGuideBtn" type="button" class="hud-pill">Guide</button>
+    </div>
+
+    <div class="hud-group">
+      <button id="audioToggleBtn" type="button" class="hud-pill">♪ Music On</button>
+      <button id="trackModeBtn" type="button" class="hud-pill">✦ Birthday Music Box</button>
+      <div class="hud-pill vol-wrap">
+        <span aria-hidden="true" style="font-size:11px;">Vol</span>
+        <input id="volumeSlider" type="range" min="0" max="1" step="0.02" value="0.65" aria-label="Music Volume" />
+      </div>
+      <button id="hudCardBtn" type="button" class="hud-pill">Full Card</button>
+    </div>
+  </header>
+
+  <!-- Soft Gameplay Hint -->
+  <div id="controlsHint" class="hidden">
+    Guide your comet with mouse, touch/drag, arrow keys, or WASD
+  </div>
+
+  <!-- START SCREEN (z-index: 30) -->
+  <section id="startScreen" class="overlay hidden">
+    <div class="gold-card">
+      <p class="title-italic">Happy Birthday</p>
+      <h1 class="title-main">Trishita</h1>
+
+      <div class="divider">
+        <span class="divider-line"></span>
+        <span class="diamond"></span>
+        <span class="divider-line"></span>
+      </div>
+
+      <p class="subtitle-date">THE SKY ON YOUR DAY · 27 DECEMBER</p>
+      <p class="lead-text">
+        A peaceful starry sky made just for you. Drift through the night to catch 7 golden stars, each revealing a wish and a story from the sky on your birthday.
+      </p>
+
+      <div class="btn-row">
+        <button id="startBtn" type="button" class="btn-gold">Begin Your Journey</button>
+        <button id="startViewCardBtn" type="button" class="btn-outline">View Full Card</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FULL KEEPSAKE CARD SCREEN (z-index: 30) -->
+  <section id="endingScreen" class="overlay hidden">
+    <div class="gold-card">
+      <div style="margin-bottom:8px;"><span class="diamond"></span></div>
+      <p class="title-italic">Happy Birthday</p>
+      <h2 class="title-main" style="margin-bottom:16px;">Trishita</h2>
+
+      <p class="keepsake-para" style="font-style:italic;">
+        Your name sounds like a soft wish. It carries longing, the kind that reaches for more, and you wear it with such grace.
+      </p>
+
+      <p class="subtitle-date" style="margin:20px 0 12px;">THE SKY ON YOUR DAY · 27 DECEMBER</p>
+
+      <div><span class="diamond"></span></div>
+      <p class="keepsake-para">
+        The Sun is heading north again after the solstice, and Earth is nearly at its closest to it.
+      </p>
+
+      <div><span class="diamond"></span></div>
+      <p class="keepsake-para">
+        The Moon is still big and bright, just days after being full.
+      </p>
+
+      <div><span class="diamond"></span></div>
+      <p class="keepsake-para">
+        In 1968, Apollo 8 splashed down, bringing home the first humans to orbit the Moon.
+      </p>
+
+      <div><span class="diamond"></span></div>
+      <p class="keepsake-para">
+        Johannes Kepler, who worked out how planets move around the Sun, was born on this day.
+      </p>
+
+      <div class="divider">
+        <span class="divider-line"></span>
+        <span class="diamond"></span>
+        <span class="divider-line"></span>
+      </div>
+
+      <p class="keepsake-para keepsake-gold">
+        Your beauty is in your name, but your elegance is in how you treat people.
+      </p>
+
+      <p class="keepsake-para" style="font-style:italic;">
+        May this year give you everything your heart reaches for.
+      </p>
+
+      <p class="keepsake-sign">With love, Hanishma</p>
+
+      <div class="btn-row">
+        <button id="playAgainBtn" type="button" class="btn-gold">Play Again</button>
+        <button id="backToSkyBtn" type="button" class="btn-outline">Back to Sky</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MILESTONE MODAL (z-index: 40) -->
+  <section id="milestoneScreen" class="overlay hidden">
+    <div class="gold-card" style="max-width:560px;">
+      <div class="milestone-meta">
+        <span id="milestoneBadge">Star 1 of 7</span>
+        <span id="milestoneTitle">Stardust Wish</span>
+      </div>
+
+      <div class="mini-canvas-wrap">
+        <canvas id="miniCanvas"></canvas>
+      </div>
+
+      <p id="milestoneText" class="milestone-quote"></p>
+
+      <div class="btn-row">
+        <button id="continueBtn" type="button" class="btn-gold">Continue</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE GUIDE TOUR OVERLAY (z-index: 50) -->
+  <section id="guideScreen" class="overlay hidden">
+    <div class="gold-card" style="max-width:460px;">
+      <div class="emoji-row" aria-hidden="true">
+        <span id="guideEmoji1" class="emoji-bounce-1">😊</span>
+        <span id="guideEmoji2" class="emoji-bounce-2">❤️</span>
+      </div>
+
+      <p id="guideStepBadge" class="subtitle-date" style="margin-bottom:8px;">Guide · 1 of 4</p>
+      <h2 id="guideTitle" style="font-size:26px;margin:0 0 10px;color:var(--ivory);">Welcome, Trishita!</h2>
+      <p id="guideText" class="lead-text"></p>
+
+      <div id="guideDots" class="dots-row"></div>
+
+      <div class="btn-row">
+        <button id="guideBackBtn" type="button" class="btn-outline">Back</button>
+        <button id="guideNextBtn" type="button" class="btn-gold">Next</button>
+        <button id="guideSkipBtn" type="button" class="btn-outline">Skip</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      // ============================================================
+      // 1. DATA: VERBATIM MILESTONES & GUIDE TOUR STEPS
+      // ============================================================
+      var MILESTONES = [
+        {
+          hint: 'Stardust Wish',
+          text: 'Your name sounds like a soft wish. It carries longing, the kind that reaches for more, and you wear it with such grace.'
+        },
+        {
+          hint: 'Sun & Earth Orbit',
+          text: 'The Sun is heading north again after the solstice, and Earth is nearly at its closest to it.'
+        },
+        {
+          hint: 'Luminous Moon',
+          text: 'The Moon is still big and bright, just days after being full.'
+        },
+        {
+          hint: '1968 Apollo 8 Splashdown',
+          text: 'In 1968, Apollo 8 splashed down, bringing home the first humans to orbit the Moon.'
+        },
+        {
+          hint: "Kepler's Elliptical Orbits",
+          text: 'Johannes Kepler, who worked out how planets move around the Sun, was born on this day.'
+        },
+        {
+          hint: 'Golden Light & Connection',
+          text: 'Your beauty is in your name, but your elegance is in how you treat people.'
+        },
+        {
+          hint: 'Rising Shooting Stars',
+          text: 'May this year give you everything your heart reaches for.'
+        }
+      ];
+
+      var GUIDE_STEPS = [
+        {
+          e1: '😊',
+          e2: '❤️',
+          title: 'Welcome, Trishita!',
+          text: 'This is a special interactive birthday sky made with love. Let us take a quick 4-step tour to show you how everything works.'
+        },
+        {
+          e1: '✨',
+          e2: '🌠',
+          title: 'How to Move & Collect Stars',
+          text: 'Guide your glowing golden comet using your mouse, touch/drag, arrow keys, or WASD to catch all 7 golden stars drifting across the night sky.'
+        },
+        {
+          e1: '🎵',
+          e2: '🎶',
+          title: 'Music Controls',
+          text: 'Use the top bar to turn Music On/Off, switch between "Birthday Music Box" and "Starry Lullaby", and adjust the volume slider anytime.'
+        },
+        {
+          e1: '💌',
+          e2: '❤️',
+          title: 'Keepsake Card',
+          text: 'You can open the full birthday card anytime using the "Card" button in the top bar, or collect all 7 stars for a starry celebration and replay whenever you like!'
+        }
+      ];
+
+      // ============================================================
+      // 2. DOM REFERENCES (EVERY ID VERIFIED)
+      // ============================================================
+      var skyCanvas = document.getElementById('skyCanvas');
+      var skyCtx = skyCanvas.getContext('2d');
+      var miniCanvas = document.getElementById('miniCanvas');
+      var miniCtx = miniCanvas.getContext('2d');
+
+      var hud = document.getElementById('hud');
+      var progressText = document.getElementById('progressText');
+      var hudGuideBtn = document.getElementById('hudGuideBtn');
+      var audioToggleBtn = document.getElementById('audioToggleBtn');
+      var trackModeBtn = document.getElementById('trackModeBtn');
+      var volumeSlider = document.getElementById('volumeSlider');
+      var hudCardBtn = document.getElementById('hudCardBtn');
+      var controlsHint = document.getElementById('controlsHint');
+
+      var startScreen = document.getElementById('startScreen');
+      var startBtn = document.getElementById('startBtn');
+      var startViewCardBtn = document.getElementById('startViewCardBtn');
+
+      var endingScreen = document.getElementById('endingScreen');
+      var playAgainBtn = document.getElementById('playAgainBtn');
+      var backToSkyBtn = document.getElementById('backToSkyBtn');
+
+      var milestoneScreen = document.getElementById('milestoneScreen');
+      var milestoneBadge = document.getElementById('milestoneBadge');
+      var milestoneTitle = document.getElementById('milestoneTitle');
+      var milestoneText = document.getElementById('milestoneText');
+      var continueBtn = document.getElementById('continueBtn');
+
+      var guideScreen = document.getElementById('guideScreen');
+      var guideEmoji1 = document.getElementById('guideEmoji1');
+      var guideEmoji2 = document.getElementById('guideEmoji2');
+      var guideStepBadge = document.getElementById('guideStepBadge');
+      var guideTitle = document.getElementById('guideTitle');
+      var guideText = document.getElementById('guideText');
+      var guideDots = document.getElementById('guideDots');
+      var guideBackBtn = document.getElementById('guideBackBtn');
+      var guideNextBtn = document.getElementById('guideNextBtn');
+      var guideSkipBtn = document.getElementById('guideSkipBtn');
+
+      // ============================================================
+      // 3. APP STATE
+      // ============================================================
+      var mode = 'start';          // 'start' | 'playing' | 'milestone' | 'ending'
+      var previousMode = 'start';  // Used when closing Guide or Card
+      var guideOpen = false;
+      var guideStep = 0;
+
+      var width = window.innerWidth;
+      var height = window.innerHeight;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      var collectedCount = 0;
+      var activeMilestoneIndex = -1;
+      var celebrationTimer = 0;
+
+      var bgStars = [];
+      var orbs = [];
+      var burstParticles = [];
+      var shootingStars = [];
+      var keys = {};
+
+      var player = {
+        x: width / 2,
+        y: height * 0.72,
+        targetX: null,
+        targetY: null,
+        trail: []
+      };
+
+      // ============================================================
+      // 4. WEB AUDIO API (SAFE, TRY/CATCH, NO EXTERNAL FILES)
+      // ============================================================
+      var audioCtx = null;
+      var masterGain = null;
+      var padBus = null;
+      var melodyBus = null;
+      var musicEnabled = true;
+      var musicInterval = null;
+      var musicStep = 0;
+      var trackMode = 'birthday'; // 'birthday' | 'lullaby'
+      var masterVolume = 0.65;
+
+      function midiToFreq(m) {
+        return 440 * Math.pow(2, (m - 69) / 12);
+      }
+
+      var BIRTHDAY_CHORDS = [
+        [53, 57, 60, 64],
+        [48, 52, 55, 58],
+        [46, 50, 53, 57],
+        [53, 57, 60, 65]
+      ];
+      var BIRTHDAY_STEPS = [
+        60, 60, 62, null, 60, null, 65, null,
+        64, null, null, null, 60, 60, 62, null,
+        60, null, 67, null, 65, null, null, null,
+        60, 60, 72, null, 69, null, 65, null,
+        64, null, 62, null, 70, 70, 69, null,
+        65, null, 67, null, 65, null, null, null
+      ];
+
+      var LULLABY_CHORDS = [
+        [48, 55, 60, 64],
+        [45, 52, 57, 60],
+        [41, 48, 53, 57],
+        [43, 50, 55, 59]
+      ];
+      var LULLABY_ARP = [
+        72, 76, 79, 84, 79, 76,
+        69, 72, 76, 81, 76, 72,
+        65, 69, 72, 77, 72, 69,
+        67, 71, 74, 79, 74, 71
+      ];
+
+      function initAudio() {
+        try {
+          if (!audioCtx) {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            audioCtx = new Ctx();
+
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = musicEnabled ? masterVolume : 0.0001;
+            masterGain.connect(audioCtx.destination);
+
+            padBus = audioCtx.createGain();
+            padBus.gain.value = 0.28;
+            padBus.connect(masterGain);
+
+            melodyBus = audioCtx.createGain();
+            melodyBus.gain.value = 0.55;
+            melodyBus.connect(masterGain);
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function playPadChord(notes, dur) {
+        try {
+          if (!audioCtx || !padBus || !musicEnabled) return;
+          var now = audioCtx.currentTime;
+          notes.forEach(function (m, idx) {
+            var osc = audioCtx.createOscillator();
+            var gain = audioCtx.createGain();
+            osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(midiToFreq(m), now);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.05, now + 0.5);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(gain);
+            gain.connect(padBus);
+            osc.start(now);
+            osc.stop(now + dur + 0.1);
+          });
+        } catch (e) {}
+      }
+
+      function playBellNote(m, dur, vel) {
+        try {
+          if (!audioCtx || !melodyBus || !musicEnabled || m === null) return;
+          var now = audioCtx.currentTime;
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(midiToFreq(m), now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(vel || 0.12, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + (dur || 1.3));
+          osc.connect(gain);
+          gain.connect(melodyBus);
+          osc.start(now);
+          osc.stop(now + (dur || 1.3) + 0.1);
+        } catch (e) {}
+      }
+
+      function stopMusicInterval() {
+        if (musicInterval !== null) {
+          clearInterval(musicInterval);
+          musicInterval = null;
+        }
+      }
+
+      function startMusic() {
+        try {
+          initAudio();
+          if (!musicEnabled || !audioCtx) return;
+          stopMusicInterval();
+          if (masterGain) {
+            masterGain.gain.setTargetAtTime(masterVolume, audioCtx.currentTime, 0.08);
+          }
+
+          var stepMs = trackMode === 'birthday' ? 380 : 500;
+          var tick = function () {
+            if (!musicEnabled || !audioCtx) return;
+            if (trackMode === 'birthday') {
+              var i = musicStep % BIRTHDAY_STEPS.length;
+              if (i % 12 === 0) {
+                playPadChord(BIRTHDAY_CHORDS[Math.floor(i / 12) % BIRTHDAY_CHORDS.length], (stepMs * 12) / 1000);
+              }
+              if (BIRTHDAY_STEPS[i] !== null) playBellNote(BIRTHDAY_STEPS[i], 1.4, 0.13);
+              musicStep = (musicStep + 1) % BIRTHDAY_STEPS.length;
+            } else {
+              var j = musicStep % LULLABY_ARP.length;
+              if (j % 6 === 0) {
+                playPadChord(LULLABY_CHORDS[Math.floor(j / 6) % LULLABY_CHORDS.length], (stepMs * 6) / 1000 + 0.4);
+              }
+              playBellNote(LULLABY_ARP[j], 1.9, 0.1);
+              musicStep = (musicStep + 1) % LULLABY_ARP.length;
+            }
+          };
+          tick();
+          musicInterval = setInterval(tick, stepMs);
+        } catch (e) {}
+      }
+
+      function silenceMusic() {
+        try {
+          stopMusicInterval();
+          if (masterGain && audioCtx) {
+            masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.05);
+          }
+        } catch (e) {}
+      }
+
+      function playStarChime(idx) {
+        try {
+          if (!musicEnabled) return;
+          initAudio();
+          var scale = [65, 67, 69, 72, 74, 76, 79];
+          var b = scale[idx % scale.length];
+          playBellNote(b, 1.4, 0.14);
+          setTimeout(function () { playBellNote(b + 7, 1.4, 0.1); }, 85);
+          setTimeout(function () { playBellNote(b + 12, 1.6, 0.08); }, 170);
+        } catch (e) {}
+      }
+
+      function playCelebration() {
+        try {
+          if (!musicEnabled) return;
+          initAudio();
+          [65, 69, 72, 76, 77, 81].forEach(function (m, i) {
+            setTimeout(function () { playBellNote(m, 2.4, 0.1); }, i * 110);
+          });
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // 5. UI LAYER MANAGEMENT
+      // ============================================================
+      function syncUI() {
+        startScreen.classList.add('hidden');
+        endingScreen.classList.add('hidden');
+        milestoneScreen.classList.add('hidden');
+        guideScreen.classList.add('hidden');
+        hud.classList.add('hidden');
+        controlsHint.classList.add('hidden');
+        skyCanvas.classList.remove('active-play');
+
+        if (mode !== 'start') {
+          hud.classList.remove('hidden');
+        }
+        progressText.textContent = 'Stars: ' + collectedCount + ' / ' + MILESTONES.length;
+
+        if (mode === 'start') {
+          startScreen.classList.remove('hidden');
+        } else if (mode === 'playing') {
+          skyCanvas.classList.add('active-play');
+          if (collectedCount === 0 && !guideOpen) {
+            controlsHint.classList.remove('hidden');
+          }
+        } else if (mode === 'milestone') {
+          milestoneScreen.classList.remove('hidden');
+        } else if (mode === 'ending') {
+          endingScreen.classList.remove('hidden');
+        }
+
+        if (guideOpen) {
+          guideScreen.classList.remove('hidden');
+        }
+      }
+
+      function renderGuide() {
+        var s = GUIDE_STEPS[guideStep];
+        guideEmoji1.textContent = s.e1;
+        guideEmoji2.textContent = s.e2;
+        guideStepBadge.textContent = 'Guide · ' + (guideStep + 1) + ' of ' + GUIDE_STEPS.length;
+        guideTitle.textContent = s.title;
+        guideText.textContent = s.text;
+
+        guideBackBtn.disabled = guideStep === 0;
+        guideNextBtn.textContent = guideStep === GUIDE_STEPS.length - 1 ? 'Start!' : 'Next';
+
+        guideDots.innerHTML = '';
+        GUIDE_STEPS.forEach(function (_, idx) {
+          var dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'guide-dot' + (idx === guideStep ? ' active' : '');
+          dot.setAttribute('aria-label', 'Go to guide step ' + (idx + 1));
+          dot.addEventListener('click', function () {
+            guideStep = idx;
+            renderGuide();
+          });
+          guideDots.appendChild(dot);
+        });
+      }
+
+      function openGuide() {
+        guideStep = 0;
+        guideOpen = true;
+        renderGuide();
+        syncUI();
+      }
+
+      function closeGuide() {
+        guideOpen = false;
+        syncUI();
+      }
+
+      function startGame() {
+        collectedCount = 0;
+        activeMilestoneIndex = -1;
+        orbs = [];
+        player.x = width / 2;
+        player.y = height * 0.72;
+        player.targetX = null;
+        player.targetY = null;
+        player.trail = [];
+        initOrbs();
+        mode = 'playing';
+        previousMode = 'playing';
+        guideOpen = false;
+        syncUI();
+        if (musicEnabled) startMusic();
+      }
+
+      function openMilestone(idx) {
+        activeMilestoneIndex = idx;
+        var m = MILESTONES[idx];
+        milestoneBadge.textContent = 'Star ' + (idx + 1) + ' of ' + MILESTONES.length;
+        milestoneTitle.textContent = m.hint;
+        milestoneText.textContent = m.text;
+        continueBtn.textContent = collectedCount >= MILESTONES.length ? 'Open Keepsake Card' : 'Continue';
+        mode = 'milestone';
+        syncUI();
+        requestAnimationFrame(sizeMiniCanvas);
+      }
+
+      function openEnding() {
+        if (mode === 'playing' || mode === 'start') {
+          previousMode = mode;
+        }
+        mode = 'ending';
+        guideOpen = false;
+        syncUI();
+        celebrationTimer = 4.5;
+        spawnBurst(width * 0.25, height * 0.35, 32, true);
+        spawnBurst(width * 0.75, height * 0.32, 32, true);
+        spawnBurst(width * 0.5, height * 0.22, 42, false);
+        playCelebration();
+      }
+
+      // ============================================================
+      // 6. BUTTON EVENT BINDINGS
+      // ============================================================
+      guideBackBtn.addEventListener('click', function () {
+        if (guideStep > 0) {
+          guideStep--;
+          renderGuide();
+        }
+      });
+
+      guideNextBtn.addEventListener('click', function () {
+        if (guideStep < GUIDE_STEPS.length - 1) {
+          guideStep++;
+          renderGuide();
+        } else {
+          if (musicEnabled) startMusic();
+          closeGuide();
+        }
+      });
+
+      guideSkipBtn.addEventListener('click', closeGuide);
+      hudGuideBtn.addEventListener('click', openGuide);
+
+      startBtn.addEventListener('click', function () {
+        musicEnabled = true;
+        audioToggleBtn.textContent = '♪ Music On';
+        startGame();
+      });
+
+      startViewCardBtn.addEventListener('click', function () {
+        previousMode = 'start';
+        if (musicEnabled) startMusic();
+        openEnding();
+      });
+
+      hudCardBtn.addEventListener('click', function () {
+        openEnding();
+      });
+
+      continueBtn.addEventListener('click', function () {
+        if (collectedCount >= MILESTONES.length) {
+          openEnding();
+        } else {
+          mode = 'playing';
+          syncUI();
+        }
+      });
+
+      playAgainBtn.addEventListener('click', startGame);
+
+      backToSkyBtn.addEventListener('click', function () {
+        if (previousMode === 'playing' && orbs.length > 0 && collectedCount < MILESTONES.length) {
+          mode = 'playing';
+        } else {
+          mode = 'start';
+        }
+        syncUI();
+      });
+
+      audioToggleBtn.addEventListener('click', function () {
+        musicEnabled = !musicEnabled;
+        audioToggleBtn.textContent = musicEnabled ? '♪ Music On' : '✕ Music Off';
+        if (musicEnabled) {
+          startMusic();
+        } else {
+          silenceMusic();
+        }
+      });
+
+      trackModeBtn.addEventListener('click', function () {
+        trackMode = trackMode === 'birthday' ? 'lullaby' : 'birthday';
+        trackModeBtn.textContent = trackMode === 'birthday' ? '✦ Birthday Music Box' : '✦ Starry Lullaby';
+        musicStep = 0;
+        if (musicEnabled) {
+          startMusic();
+        }
+      });
+
+      volumeSlider.addEventListener('input', function (e) {
+        masterVolume = parseFloat(e.target.value);
+        try {
+          if (masterGain && audioCtx && musicEnabled) {
+            masterGain.gain.setTargetAtTime(masterVolume, audioCtx.currentTime, 0.05);
+          }
+        } catch (err) {}
+      });
+
+      // ============================================================
+      // 7. CANVAS SIZING & ENTITIES
+      // ============================================================
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        skyCanvas.width = Math.floor(width * dpr);
+        skyCanvas.height = Math.floor(height * dpr);
+        skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        initStars();
+        sizeMiniCanvas();
+      }
+
+      function sizeMiniCanvas() {
+        var rect = miniCanvas.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        var mDpr = Math.min(window.devicePixelRatio || 1, 2);
+        miniCanvas.width = Math.floor(rect.width * mDpr);
+        miniCanvas.height = Math.floor(rect.height * mDpr);
+        miniCtx.setTransform(mDpr, 0, 0, mDpr, 0, 0);
+      }
+
+      function initStars() {
+        var count = Math.min(220, Math.max(100, Math.floor((width * height) / 6000)));
+        bgStars = [];
+        for (var i = 0; i < count; i++) {
+          bgStars.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: Math.random() * 1.7 + 0.4,
+            alpha: Math.random() * 0.6 + 0.25,
+            phase: Math.random() * Math.PI * 2,
+            speed: Math.random() * 1.4 + 0.4,
+            warm: Math.random() < 0.25
+          });
+        }
+      }
+
+      function initOrbs() {
+        orbs = [];
+        var padX = Math.max(60, width * 0.1);
+        var padTop = Math.max(115, height * 0.19);
+        var padBot = Math.max(90, height * 0.16);
+        MILESTONES.forEach(function (m, i) {
+          var fx = (i + 0.5) / MILESTONES.length;
+          var ox = padX + fx * (width - padX * 2);
+          var oy = padTop + (0.5 + 0.34 * Math.sin(i * 1.2 + 0.4)) * (height - padTop - padBot);
+          orbs.push({
+            label: m.hint,
+            x: ox,
+            y: oy,
+            baseX: ox,
+            baseY: oy,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.7 + Math.random() * 0.4,
+            r: 17,
+            collected: false
+          });
+        });
+      }
+
+      function spawnBurst(x, y, count, goldOnly) {
+        for (var i = 0; i < count; i++) {
+          var a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+          var sp = 1.4 + Math.random() * 4;
+          burstParticles.push({
+            x: x,
+            y: y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 1,
+            decay: 0.014 + Math.random() * 0.018,
+            r: 1.5 + Math.random() * 2.8,
+            color: goldOnly || Math.random() < 0.7 ? '#f0c975' : '#fffdf0'
+          });
+        }
+      }
+
+      function spawnShootingStar() {
+        var sp = 7 + Math.random() * 5;
+        shootingStars.push({
+          x: Math.random() * width * 0.85,
+          y: Math.random() * height * 0.36,
+          vx: sp,
+          vy: sp * 0.32,
+          len: 70 + Math.random() * 60,
+          life: 1,
+          decay: 0.016
+        });
+      }
+
+      // ============================================================
+      // 8. INPUT (ONLY ON CANVAS WHEN PLAYING, OR KEYBOARD)
+      // ============================================================
+      window.addEventListener('keydown', function (e) {
+        keys[e.key.toLowerCase()] = true;
+      });
+      window.addEventListener('keyup', function (e) {
+        keys[e.key.toLowerCase()] = false;
+      });
+
+      function setPointerTarget(clientX, clientY) {
+        if (mode !== 'playing' || guideOpen) return;
+        player.targetX = clientX;
+        player.targetY = clientY;
+      }
+
+      skyCanvas.addEventListener('mousemove', function (e) {
+        setPointerTarget(e.clientX, e.clientY);
+      });
+      skyCanvas.addEventListener('mousedown', function (e) {
+        setPointerTarget(e.clientX, e.clientY);
+      });
+      skyCanvas.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches.length > 0) {
+          setPointerTarget(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      skyCanvas.addEventListener('touchmove', function (e) {
+        if (e.touches && e.touches.length > 0) {
+          setPointerTarget(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      // ============================================================
+      // 9. DRAWING & ANIMATION LOOP
+      // ============================================================
+      function drawFourPointStar(ctx, cx, cy, outerR, innerR, color) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (var i = 0; i < 8; i++) {
+          var r = i % 2 === 0 ? outerR : innerR;
+          var a = (i * Math.PI) / 4 - Math.PI / 2;
+          var x = cx + Math.cos(a) * r;
+          var y = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function updatePlayer() {
+        if (mode !== 'playing' || guideOpen) return;
+
+        var speed = 6.2;
+        var dx = 0;
+        var dy = 0;
+        if (keys['arrowleft'] || keys['a']) dx -= 1;
+        if (keys['arrowright'] || keys['d']) dx += 1;
+        if (keys['arrowup'] || keys['w']) dy -= 1;
+        if (keys['arrowdown'] || keys['s']) dy += 1;
+
+        if (dx !== 0 || dy !== 0) {
+          var len = Math.hypot(dx, dy);
+          player.x += (dx / len) * speed;
+          player.y += (dy / len) * speed;
+          player.targetX = null;
+          player.targetY = null;
+        } else if (player.targetX !== null && player.targetY !== null) {
+          player.x += (player.targetX - player.x) * 0.15;
+          player.y += (player.targetY - player.y) * 0.15;
+        }
+
+        player.x = Math.max(24, Math.min(width - 24, player.x));
+        player.y = Math.max(66, Math.min(height - 24, player.y));
+
+        player.trail.unshift({ x: player.x, y: player.y, life: 1 });
+        if (player.trail.length > 24) player.trail.pop();
+        player.trail.forEach(function (p) { p.life -= 0.045; });
+
+        for (var i = 0; i < orbs.length; i++) {
+          var o = orbs[i];
+          if (o.collected) continue;
+          if (Math.hypot(player.x - o.x, player.y - o.y) < o.r + 22) {
+            o.collected = true;
+            collectedCount++;
+            spawnBurst(o.x, o.y, 44, false);
+            playStarChime(i);
+            openMilestone(i);
+            break;
+          }
+        }
+      }
+
+      function drawSky(time) {
+        var grad = skyCtx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, '#0d0a24');
+        grad.addColorStop(0.5, '#171238');
+        grad.addColorStop(1, '#231747');
+        skyCtx.fillStyle = grad;
+        skyCtx.fillRect(0, 0, width, height);
+
+        for (var i = 0; i < bgStars.length; i++) {
+          var s = bgStars[i];
+          var tw = 0.55 + 0.45 * Math.sin(time * s.speed + s.phase);
+          skyCtx.globalAlpha = s.alpha * tw;
+          skyCtx.fillStyle = s.warm ? '#f8e2a6' : '#fffdf0';
+          skyCtx.beginPath();
+          skyCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          skyCtx.fill();
+        }
+        skyCtx.globalAlpha = 1;
+
+        var inset = Math.min(14, width * 0.025);
+        skyCtx.strokeStyle = 'rgba(240, 201, 117, 0.34)';
+        skyCtx.lineWidth = 1.2;
+        skyCtx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+
+        if (Math.random() < (mode === 'ending' ? 0.05 : 0.008)) {
+          spawnShootingStar();
+        }
+        for (var k = shootingStars.length - 1; k >= 0; k--) {
+          var st = shootingStars[k];
+          st.x += st.vx;
+          st.y += st.vy;
+          st.life -= st.decay;
+          if (st.life <= 0) { shootingStars.splice(k, 1); continue; }
+          var sg = skyCtx.createLinearGradient(st.x, st.y, st.x - st.len, st.y - st.len * 0.32);
+          sg.addColorStop(0, 'rgba(255, 250, 224,' + st.life + ')');
+          sg.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          skyCtx.strokeStyle = sg;
+          skyCtx.lineWidth = 2;
+          skyCtx.beginPath();
+          skyCtx.moveTo(st.x, st.y);
+          skyCtx.lineTo(st.x - st.len, st.y - st.len * 0.32);
+          skyCtx.stroke();
+        }
+
+        if (mode === 'ending' && celebrationTimer > 0) {
+          celebrationTimer -= 0.016;
+          if (Math.random() < 0.045) {
+            spawnBurst(width * (0.14 + Math.random() * 0.72), height * (0.14 + Math.random() * 0.48), 24, Math.random() < 0.65);
+          }
+        }
+
+        if (mode === 'playing') {
+          orbs.forEach(function (o) {
+            if (o.collected) return;
+            o.x = o.baseX + Math.sin(time * o.speed + o.phase) * 14;
+            o.y = o.baseY + Math.cos(time * o.speed * 0.8 + o.phase) * 12;
+            var pulse = 1 + 0.16 * Math.sin(time * 3 + o.phase);
+            var halo = skyCtx.createRadialGradient(o.x, o.y, 2, o.x, o.y, o.r * 2.2 * pulse);
+            halo.addColorStop(0, 'rgba(255, 250, 214, 0.95)');
+            halo.addColorStop(0.38, 'rgba(240, 201, 117, 0.55)');
+            halo.addColorStop(1, 'rgba(240, 201, 117, 0)');
+            skyCtx.fillStyle = halo;
+            skyCtx.beginPath();
+            skyCtx.arc(o.x, o.y, o.r * 2.2 * pulse, 0, Math.PI * 2);
+            skyCtx.fill();
+            drawFourPointStar(skyCtx, o.x, o.y, 12 * pulse, 4 * pulse, '#fffdf0');
+            skyCtx.font = '500 11px system-ui, sans-serif';
+            skyCtx.fillStyle = 'rgba(248, 226, 166, 0.92)';
+            skyCtx.textAlign = 'center';
+            skyCtx.fillText(o.label, o.x, o.y + 30);
+          });
+
+          player.trail.forEach(function (p, idx) {
+            if (p.life <= 0) return;
+            var r = Math.max(1.2, (1 - idx / player.trail.length) * 8);
+            skyCtx.fillStyle = 'rgba(240, 201, 117,' + Math.max(0, p.life * 0.55) + ')';
+            skyCtx.beginPath();
+            skyCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            skyCtx.fill();
+          });
+
+          var pg = skyCtx.createRadialGradient(player.x, player.y, 2, player.x, player.y, 26);
+          pg.addColorStop(0, 'rgba(255, 253, 240, 1)');
+          pg.addColorStop(0.4, 'rgba(240, 201, 117, 0.78)');
+          pg.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          skyCtx.fillStyle = pg;
+          skyCtx.beginPath();
+          skyCtx.arc(player.x, player.y, 26, 0, Math.PI * 2);
+          skyCtx.fill();
+          drawFourPointStar(skyCtx, player.x, player.y, 13, 4.5, '#ffffff');
+        }
+
+        for (var b = burstParticles.length - 1; b >= 0; b--) {
+          var p = burstParticles[b];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vx *= 0.97;
+          p.vy *= 0.97;
+          p.life -= p.decay;
+          if (p.life <= 0) { burstParticles.splice(b, 1); continue; }
+          skyCtx.globalAlpha = Math.max(0, p.life);
+          skyCtx.fillStyle = p.color;
+          skyCtx.beginPath();
+          skyCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          skyCtx.fill();
+        }
+        skyCtx.globalAlpha = 1;
+      }
+
+      function drawMiniViz(time) {
+        if (mode !== 'milestone' || activeMilestoneIndex < 0) return;
+        var rect = miniCanvas.getBoundingClientRect();
+        var w = rect.width;
+        var h = rect.height;
+        if (w < 10 || h < 10) return;
+
+        var bg = miniCtx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#0d0a24');
+        bg.addColorStop(1, '#231747');
+        miniCtx.fillStyle = bg;
+        miniCtx.fillRect(0, 0, w, h);
+
+        for (var i = 0; i < 30; i++) {
+          var sx = (i * 73.1) % w;
+          var sy = (i * 41.7) % h;
+          var tw = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.4 + i));
+          miniCtx.fillStyle = 'rgba(255, 250, 224,' + (tw * 0.6) + ')';
+          miniCtx.beginPath();
+          miniCtx.arc(sx, sy, i % 3 === 0 ? 1.5 : 0.9, 0, Math.PI * 2);
+          miniCtx.fill();
+        }
+
+        var idx = activeMilestoneIndex;
+        var cx = w * 0.5;
+        var cy = h * 0.5;
+
+        if (idx === 0) {
+          // 1. Stardust Wish
+          for (var a = 0; a < 26; a++) {
+            var p = (time * 0.25 + a / 26) % 1;
+            var x = cx + Math.sin(time * 1.5 + a * 0.7) * (w * 0.3) * (1 - p * 0.3);
+            var y = h - p * (h + 16);
+            miniCtx.fillStyle = 'rgba(240, 201, 117,' + ((1 - p) * 0.9) + ')';
+            miniCtx.beginPath();
+            miniCtx.arc(x, y, 1.4 + (1 - p) * 2.2, 0, Math.PI * 2);
+            miniCtx.fill();
+          }
+          drawFourPointStar(miniCtx, cx, cy + Math.sin(time * 2) * 6, 22, 7, '#f8e2a6');
+          drawFourPointStar(miniCtx, cx, cy + Math.sin(time * 2) * 6, 12, 4, '#fffdf0');
+        } else if (idx === 1) {
+          // 2. Sun & Earth Orbit
+          var sg = miniCtx.createRadialGradient(cx, cy, 8, cx, cy, 58);
+          sg.addColorStop(0, '#fff7cc');
+          sg.addColorStop(0.35, '#f0c975');
+          sg.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          miniCtx.fillStyle = sg;
+          miniCtx.beginPath();
+          miniCtx.arc(cx, cy, 58, 0, Math.PI * 2);
+          miniCtx.fill();
+
+          var rx = Math.min(w * 0.33, 140), ry = Math.min(h * 0.3, 70);
+          miniCtx.strokeStyle = 'rgba(240, 201, 117, 0.42)';
+          miniCtx.setLineDash([4, 4]);
+          miniCtx.beginPath();
+          miniCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          miniCtx.stroke();
+          miniCtx.setLineDash([]);
+
+          var ang = time * 0.95;
+          var ex = cx + Math.cos(ang) * rx;
+          var ey = cy + Math.sin(ang) * ry;
+          miniCtx.fillStyle = '#4ea5e8';
+          miniCtx.beginPath();
+          miniCtx.arc(ex, ey, 9, 0, Math.PI * 2);
+          miniCtx.fill();
+          miniCtx.fillStyle = '#58c996';
+          miniCtx.beginPath();
+          miniCtx.arc(ex - 2, ey - 1, 4, 0, Math.PI * 2);
+          miniCtx.fill();
+        } else if (idx === 2) {
+          // 3. Luminous Moon
+          var mr = Math.min(w, h) * 0.32;
+          var mh = miniCtx.createRadialGradient(cx, cy, mr * 0.7, cx, cy, mr * 2);
+          mh.addColorStop(0, 'rgba(250, 243, 212, 0.55)');
+          mh.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          miniCtx.fillStyle = mh;
+          miniCtx.beginPath();
+          miniCtx.arc(cx, cy, mr * 2, 0, Math.PI * 2);
+          miniCtx.fill();
+
+          var mg = miniCtx.createRadialGradient(cx - mr * 0.25, cy - mr * 0.25, mr * 0.1, cx, cy, mr);
+          mg.addColorStop(0, '#fffef4');
+          mg.addColorStop(0.7, '#faf3d4');
+          mg.addColorStop(1, '#e6d49b');
+          miniCtx.fillStyle = mg;
+          miniCtx.beginPath();
+          miniCtx.arc(cx, cy, mr, 0, Math.PI * 2);
+          miniCtx.fill();
+
+          [[-0.25, -0.18, 0.16], [0.22, -0.05, 0.2], [-0.1, 0.25, 0.13]].forEach(function (c) {
+            miniCtx.fillStyle = 'rgba(185, 168, 128, 0.28)';
+            miniCtx.beginPath();
+            miniCtx.arc(cx + c[0] * mr, cy + c[1] * mr, c[2] * mr, 0, Math.PI * 2);
+            miniCtx.fill();
+          });
+        } else if (idx === 3) {
+          // 4. 1968 Apollo 8 Splashdown (3 orange & white parachutes)
+          var oceanY = h * 0.76;
+          var tt = (Math.sin(time * 0.9 - 1.2) + 1) * 0.5;
+          var capX = cx + Math.sin(time * 1.4) * 14;
+          var capY = h * 0.34 + tt * (oceanY - h * 0.34 - 8);
+
+          [-36, 0, 36].forEach(function (ox) {
+            var px = capX + ox, py = capY - 54;
+            miniCtx.strokeStyle = 'rgba(255, 250, 235, 0.55)';
+            miniCtx.lineWidth = 1;
+            miniCtx.beginPath();
+            miniCtx.moveTo(capX, capY - 8);
+            miniCtx.lineTo(px - 15, py);
+            miniCtx.moveTo(capX, capY - 8);
+            miniCtx.lineTo(px + 15, py);
+            miniCtx.stroke();
+
+            miniCtx.fillStyle = '#e86f38';
+            miniCtx.beginPath();
+            miniCtx.arc(px, py, 16, Math.PI, 0, false);
+            miniCtx.fill();
+            miniCtx.fillStyle = '#faf6ee';
+            miniCtx.beginPath();
+            miniCtx.arc(px, py, 10, Math.PI, 0, false);
+            miniCtx.fill();
+          });
+
+          miniCtx.fillStyle = '#d5dce4';
+          miniCtx.beginPath();
+          miniCtx.moveTo(capX, capY - 12);
+          miniCtx.lineTo(capX - 14, capY + 8);
+          miniCtx.lineTo(capX + 14, capY + 8);
+          miniCtx.closePath();
+          miniCtx.fill();
+          miniCtx.fillStyle = '#524b47';
+          miniCtx.fillRect(capX - 14, capY + 6, 28, 4);
+
+          var seaG = miniCtx.createLinearGradient(0, oceanY, 0, h);
+          seaG.addColorStop(0, '#1e5b8a');
+          seaG.addColorStop(1, '#0e2845');
+          miniCtx.fillStyle = seaG;
+          miniCtx.beginPath();
+          miniCtx.moveTo(0, h);
+          for (var xx = 0; xx <= w; xx += 12) {
+            miniCtx.lineTo(xx, oceanY + Math.sin(xx * 0.04 + time * 2.6) * 4);
+          }
+          miniCtx.lineTo(w, h);
+          miniCtx.closePath();
+          miniCtx.fill();
+
+          if (capY > oceanY - 26) {
+            for (var spI = 0; spI < 10; spI++) {
+              var side = spI % 2 === 0 ? -1 : 1;
+              var sp = (time * 3 + spI) % 1;
+              miniCtx.fillStyle = 'rgba(225, 245, 255,' + ((1 - sp) * 0.85) + ')';
+              miniCtx.beginPath();
+              miniCtx.arc(capX + side * (12 + sp * 28), oceanY - sp * 18, 2.2, 0, Math.PI * 2);
+              miniCtx.fill();
+            }
+          }
+        } else if (idx === 4) {
+          // 5. Kepler's Elliptical Orbits
+          var ks = miniCtx.createRadialGradient(cx, cy, 3, cx, cy, 24);
+          ks.addColorStop(0, '#fff7cc');
+          ks.addColorStop(0.5, '#f0c975');
+          ks.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          miniCtx.fillStyle = ks;
+          miniCtx.beginPath();
+          miniCtx.arc(cx, cy, 24, 0, Math.PI * 2);
+          miniCtx.fill();
+
+          [
+            { rx: 46, ry: 25, sp: 1.5, c: '#d7a86e', r: 4.5, f: 8 },
+            { rx: 86, ry: 45, sp: 0.95, c: '#61a8e8', r: 6.5, f: 16 },
+            { rx: 128, ry: 66, sp: 0.6, c: '#e6c280', r: 8, f: 24 }
+          ].forEach(function (ob, oi) {
+            var ox = cx - ob.f;
+            miniCtx.strokeStyle = 'rgba(240, 201, 117, 0.38)';
+            miniCtx.beginPath();
+            miniCtx.ellipse(ox, cy, ob.rx, ob.ry, 0, 0, Math.PI * 2);
+            miniCtx.stroke();
+            var oa = time * ob.sp + oi * 2.1;
+            miniCtx.fillStyle = ob.c;
+            miniCtx.beginPath();
+            miniCtx.arc(ox + Math.cos(oa) * ob.rx, cy + Math.sin(oa) * ob.ry, ob.r, 0, Math.PI * 2);
+            miniCtx.fill();
+          });
+        } else if (idx === 5) {
+          // 6. Golden Light & Connection
+          var gl = miniCtx.createRadialGradient(cx, cy, 6, cx, cy, Math.min(w, h) * 0.52);
+          gl.addColorStop(0, 'rgba(248, 226, 166, 0.48)');
+          gl.addColorStop(1, 'rgba(240, 201, 117, 0)');
+          miniCtx.fillStyle = gl;
+          miniCtx.beginPath();
+          miniCtx.arc(cx, cy, Math.min(w, h) * 0.52, 0, Math.PI * 2);
+          miniCtx.fill();
+
+          var pts = [[cx - 86, cy + 16], [cx - 42, cy - 26], [cx, cy + 8], [cx + 46, cy - 22], [cx + 86, cy + 18]];
+          miniCtx.strokeStyle = 'rgba(240, 201, 117, 0.68)';
+          miniCtx.lineWidth = 1.4;
+          miniCtx.beginPath();
+          pts.forEach(function (pt, pi) {
+            var py = pt[1] + Math.sin(time * 1.6 + pi) * 4;
+            if (pi === 0) miniCtx.moveTo(pt[0], py);
+            else miniCtx.lineTo(pt[0], py);
+          });
+          miniCtx.stroke();
+          pts.forEach(function (pt, pi) {
+            drawFourPointStar(miniCtx, pt[0], pt[1] + Math.sin(time * 1.6 + pi) * 4, 11, 3.5, '#fffdf0');
+          });
+        } else if (idx === 6) {
+          // 7. Rising Shooting Stars
+          for (var rs = 0; rs < 6; rs++) {
+            var rp = (time * 0.35 + rs * 0.18) % 1;
+            var rxp = w * (0.14 + rs * 0.14) + rp * 40;
+            var ryp = h - rp * (h + 50);
+            var rgr = miniCtx.createLinearGradient(rxp, ryp, rxp - 28, ryp + 36);
+            rgr.addColorStop(0, 'rgba(255, 252, 232, 0.95)');
+            rgr.addColorStop(1, 'rgba(240, 201, 117, 0)');
+            miniCtx.strokeStyle = rgr;
+            miniCtx.lineWidth = 2.2;
+            miniCtx.beginPath();
+            miniCtx.moveTo(rxp, ryp);
+            miniCtx.lineTo(rxp - 28, ryp + 36);
+            miniCtx.stroke();
+            drawFourPointStar(miniCtx, rxp, ryp, 8, 2.5, '#fffdf0');
+          }
+        }
+      }
+
+      function animate(now) {
+        var time = now * 0.001;
+        updatePlayer();
+        drawSky(time);
+        drawMiniViz(time);
+        requestAnimationFrame(animate);
+      }
+
+      // ============================================================
+      // 10. INITIALIZE
+      // ============================================================
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      initOrbs();
+      openGuide();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
